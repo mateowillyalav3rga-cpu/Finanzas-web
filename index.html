@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Fabio Finanzas" />
+  <meta name="application-name" content="Fabio Finanzas" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Fabio Finanzas — Gestión Financiera y Agenda</title>
+
+  <link rel="icon" type="image/webp" href="logo.webp" />
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png" />
+  <link rel="shortcut icon" href="favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="logo.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+  <!-- MODAL AVISO UBER PASS AUTOMÁTICO -->
+  <div id="uberPassAvisoModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm uber-pass-modal-card">
+      <div class="modal-header uber-pass-modal-header">
+        <h2>🎫 Uber Pass Cobrado Automáticamente</h2>
+        <button type="button" class="btn-icon" onclick="cerrarModal('uberPassAvisoModal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="uber-pass-alert-banner">
+          <div class="uber-pass-alert-icon">✅</div>
+          <div>
+            <p class="uber-pass-alert-title">Descuento diario aplicado en tu primera carrera</p>
+            <p class="uber-pass-alert-desc">
+              Se ha descontado automáticamente del <strong>Saldo Uber (App)</strong> el valor configurado del Uber Pass de hoy:
+            </p>
+            <div class="uber-pass-alert-amount" id="uberPassAvisoMonto">$9,900</div>
+            <small class="hint">Solo se cobra una vez por día. Puedes modificar este valor en el menú <b>Jornadas &amp; Gasolina</b>.</small>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary w-100" onclick="cerrarModal('uberPassAvisoModal')">Entendido</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CARRERA UBER (AGREGAR / EDITAR DESDE JORNADAS) -->
+  <div id="carreraModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="carreraModalTitle">🛵 Registrar Carrera Uber</h2>
+        <button type="button" class="btn-icon" onclick="cerrarModal('carreraModal')">✕</button>
+      </div>
+      <form id="formCarreraModal" class="modal-body">
+        <input type="hidden" id="carreraModalId" />
+        <div class="form-group">
+          <label for="carreraModalJornada">Jornada Asociada</label>
+          <select id="carreraModalJornada" required></select>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="carreraModalTotal">Total Cobrado ($)</label>
+            <input type="number" id="carreraModalTotal" min="0" step="any" placeholder="Ej: 15000" required oninput="actualizarPreviewCarreraModal()" />
+          </div>
+          <div class="form-group">
+            <label for="carreraModalEfectivo">Total en Efectivo ($)</label>
+            <input type="number" id="carreraModalEfectivo" min="0" step="any" placeholder="Ej: 0" value="0" required oninput="actualizarPreviewCarreraModal()" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="carreraModalDigital">Total Digital / Transf. ($)</label>
+            <input type="number" id="carreraModalDigital" min="0" step="any" placeholder="Ej: 0" value="0" required oninput="actualizarPreviewCarreraModal()" />
+          </div>
+          <div class="form-group">
+            <label for="carreraModalNota">Nota / Detalle (opcional)</label>
+            <input type="text" id="carreraModalNota" placeholder="Ej: Poblado → Envigado" />
+          </div>
+        </div>
+        <div id="carreraModalPreview" class="retenido-preview retenido-neutral">
+          Retenido en App Uber: <strong>$0</strong>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="cerrarModal('carreraModal')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">💾 Guardar Carrera</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL TRANSACCIÓN (CREAR / EDITAR INGRESO O GASTO) -->
+  <div id="txModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <h2 id="txModalTitle">Registrar Movimiento</h2>
+        <button type="button" class="btn-icon" onclick="cerrarModal('txModal')">✕</button>
+      </div>
+      <form id="formTransaccion" class="modal-body">
+        <input type="hidden" id="txId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="txTipo">Tipo de Movimiento</label>
+            <select id="txTipo" required onchange="actualizarCategoriasPorTipo()">
+              <option value="GASTO">🔴 Gasto</option>
+              <option value="INGRESO">🟢 Ingreso</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="txMonto">Monto ($ COP)</label>
+            <input type="number" id="txMonto" min="1" step="any" placeholder="Ej: 15000" required />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="txCategoria">Categoría</label>
+            <select id="txCategoria" required onchange="onCambioCategoriaTx()"></select>
+          </div>
+          <div class="form-group">
+            <label for="txCuenta">Cuenta / Medio de Pago</label>
+            <select id="txCuenta" required></select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="txDescripcion">Descripción</label>
+          <input type="text" id="txDescripcion" placeholder="Ej: Frito y agua, Gasolina corriente, Pago carrera..." required />
+          <small class="hint">Para categoría <b>Otros</b>, escribe aquí el detalle específico del gasto o ingreso.</small>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="txJornada">Jornada Asociada</label>
+            <select id="txJornada">
+              <option value="">Sin jornada (Movimiento general)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="txFechaHora">Fecha y Hora (Bogotá)</label>
+            <input type="datetime-local" id="txFechaHora" required />
+          </div>
+        </div>
+
+        <div id="grupoKmGasolina" class="gasolina-box hidden">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="txKmTanqueo">⛽ Odómetro al tanquear (km) — Opcional</label>
+              <input type="number" id="txKmTanqueo" min="0" step="1" placeholder="Ej: 45320" />
+            </div>
+            <div class="form-group checkbox-align">
+              <label class="checkbox-label">
+                <input type="checkbox" id="txGasolinaReset" />
+                <span>Reset (Tanqueada olvidada / Punto cero)</span>
+              </label>
+            </div>
+          </div>
+          <small class="hint">Solo se registra en la tabla <code>tanqueadas</code>. <b>No modifica</b> el kilometraje de inicio ni de fin de ninguna jornada.</small>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="cerrarModal('txModal')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">💾 Guardar Movimiento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL TRASLADO INTERNO -->
+  <div id="trasladoModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2>🔄 Traslado Interno entre Cuentas</h2>
+        <button type="button" class="btn-icon" onclick="cerrarModal('trasladoModal')">✕</button>
+      </div>
+      <form id="formTraslado" class="modal-body">
+        <div class="form-group">
+          <label for="trasladoOrigen">Cuenta de Origen (Sale dinero)</label>
+          <select id="trasladoOrigen" required></select>
+        </div>
+        <div class="form-group">
+          <label for="trasladoDestino">Cuenta de Destino (Entra dinero)</label>
+          <select id="trasladoDestino" required></select>
+        </div>
+        <div class="form-group">
+          <label for="trasladoMonto">Monto a Trasladar ($ COP)</label>
+          <input type="number" id="trasladoMonto" min="1" step="any" placeholder="Ej: 50000" required />
+        </div>
+        <div class="alert-info">
+          Se crean dos movimientos marcados como <b>Traslado interno</b> (excluidos automáticamente de los cálculos de ingresos y gastos operativos).
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="cerrarModal('trasladoModal')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">🔄 Ejecutar Traslado</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL ARQUEO DE SALDOS REALES -->
+  <div id="arqueoModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2>🧮 Arqueo de Saldos Reales</h2>
+        <button type="button" class="btn-icon" onclick="cerrarModal('arqueoModal')">✕</button>
+      </div>
+      <form id="formArqueo" class="modal-body">
+        <p class="subtitle">Digita el dinero real que tienes actualmente en cada cuenta (el saldo en sistema ya descuenta los gastos registrados hoy):</p>
+        <div class="form-col">
+          <div class="form-group">
+            <label for="arqEfectivo">💵 Efectivo Real ($)</label>
+            <input type="number" id="arqEfectivo" min="0" step="any" required />
+            <small class="hint" id="hintDbEfectivo">En sistema: $0</small>
+          </div>
+          <div class="form-group">
+            <label for="arqDigital">📱 Digital / Banco ($)</label>
+            <input type="number" id="arqDigital" min="0" step="any" required />
+            <small class="hint" id="hintDbDigital">En sistema: $0</small>
+          </div>
+          <div class="form-group">
+            <label for="arqUber">🛵 Saldo Uber App ($)</label>
+            <input type="number" id="arqUber" min="0" step="any" required />
+            <small class="hint" id="hintDbUber">En sistema: $0</small>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="arqEsCierreJornada" checked />
+            <span><b>Asociar diferencia positiva a ingresos de la jornada de hoy</b> (Desmarcar si solo estás cuadrando saldos iniciales o personales sin haber trabajado)</span>
+          </label>
+        </div>
+
+        <div id="arqueoPreviewBox" class="preview-box">
+          Calculando variaciones...
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="cerrarModal('arqueoModal')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">✅ Confirmar y Ajustar Saldos</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL JORNADA -->
+  <div id="jornadaModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="jornadaModalTitle">🛵 Gestión de Jornada</h2>
+        <button type="button" class="btn-icon" onclick="cerrarModal('jornadaModal')">✕</button>
+      </div>
+      <form id="formJornada" class="modal-body">
+        <input type="hidden" id="jornadaId" />
+        <div class="form-group">
+          <label for="jornadaFecha">Fecha de Jornada</label>
+          <input type="date" id="jornadaFecha" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="jornadaKmInicio">Kilometraje Inicio</label>
+            <input type="number" id="jornadaKmInicio" min="0" step="1" placeholder="Ej: 45200" required />
+          </div>
+          <div class="form-group">
+            <label for="jornadaKmFin">Kilometraje Fin (Opcional si está activa)</label>
+            <input type="number" id="jornadaKmFin" min="0" step="1" placeholder="Ej: 45315" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="jornadaEstado">Estado de Jornada</label>
+          <select id="jornadaEstado" required>
+            <option value="ACTIVA">🟢 ACTIVA</option>
+            <option value="CERRADA">🏁 CERRADA</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="jornadaMarcarTareaTrabajo" checked />
+            <span>Si se cierra hoy, marcar tarea <b>"Trabajar"</b> como COMPLETADA</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="cerrarModal('jornadaModal')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">💾 Guardar Jornada</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL TANQUEADA -->
+  <div id="tanqueadaModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="tanqueadaModalTitle">⛽ Registrar / Editar Tanqueada</h2>
+        <button type="button" class="btn-icon" onclick="cerrarModal('tanqueadaModal')">✕</button>
+      </div>
+      <form id="formTanqueada" class="modal-body">
+        <input type="hidden" id="tanqueadaId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="tanqueadaMonto">Monto ($ COP)</label>
+            <input type="number" id="tanqueadaMonto" min="1" step="any" placeholder="Ej: 15000" required />
+          </div>
+          <div class="form-group">
+            <label for="tanqueadaKm">Odómetro (km)</label>
+            <input type="number" id="tanqueadaKm" min="0" step="1" placeholder="Ej: 45320" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="tanqueadaFechaHora">Fecha y Hora</label>
+          <input type="datetime-local" id="tanqueadaFechaHora" required />
+        </div>
+        <div class="alert-info">
+          Las tanqueadas de gasolina son <b>totalmente independientes</b> del odómetro de las jornadas y no modifican <code>kilometraje_inicio</code> ni <code>kilometraje_fin</code>.
+        </div>
+        <div class="form-group" id="grupoCrearGastoTanqueada">
+          <label class="checkbox-label">
+            <input type="checkbox" id="tanqueadaRegistrarGasto" checked />
+            <span>Registrar también el gasto en <code>transacciones</code> (Categoría Gasolina)</span>
+          </label>
+        </div>
+        <div class="form-group hidden" id="grupoCuentaTanqueada">
+          <label for="tanqueadaCuenta">Cuenta de Pago</label>
+          <select id="tanqueadaCuenta"></select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="cerrarModal('tanqueadaModal')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">💾 Guardar Tanqueada</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL TAREA AGENDA DIARIA -->
+  <div id="tareaDiariaModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="tareaDiariaModalTitle">🗓 Tarea en Agenda Diaria</h2>
+        <button type="button" class="btn-icon" onclick="cerrarModal('tareaDiariaModal')">✕</button>
+      </div>
+      <form id="formTareaDiaria" class="modal-body">
+        <input type="hidden" id="tareaDiariaId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="tareaDiariaFecha">Fecha</label>
+            <input type="date" id="tareaDiariaFecha" required />
+          </div>
+          <div class="form-group">
+            <label for="tareaDiariaHora">Hora</label>
+            <input type="time" id="tareaDiariaHora" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="tareaDiariaDesc">Descripción de la Tarea</label>
+          <input type="text" id="tareaDiariaDesc" placeholder="Ej: Orar y planificar el día" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="tareaDiariaEstado">Estado</label>
+            <select id="tareaDiariaEstado">
+              <option value="PENDIENTE">⏳ PENDIENTE</option>
+              <option value="COMPLETADA">✅ COMPLETADA</option>
+            </select>
+          </div>
+          <div class="form-group checkbox-align">
+            <label class="checkbox-label">
+              <input type="checkbox" id="tareaDiariaEsTrabajo" />
+              <span>Es jornada de trabajo (Uber)</span>
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="cerrarModal('tareaDiariaModal')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">💾 Guardar Tarea</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL TAREA PLANTILLA SEMANAL -->
+  <div id="plantillaModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <h2 id="plantillaModalTitle">📅 Rutina Recurrente (Plantilla Semanal)</h2>
+        <button type="button" class="btn-icon" onclick="cerrarModal('plantillaModal')">✕</button>
+      </div>
+      <form id="formPlantilla" class="modal-body">
+        <input type="hidden" id="plantillaId" />
+        <div class="form-row">
+          <div class="form-group">
+            <label for="plantillaHora">Hora Programada</label>
+            <input type="time" id="plantillaHora" required />
+          </div>
+          <div class="form-group checkbox-align">
+            <label class="checkbox-label">
+              <input type="checkbox" id="plantillaEsTrabajo" />
+              <span>Es tarea de trabajo (Uber)</span>
+            </label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="plantillaDesc">Descripción de la Rutina</label>
+          <input type="text" id="plantillaDesc" placeholder="Ej: Organizar mi agenda y mis finanzas" required />
+        </div>
+        <div class="form-group">
+          <label>Días de la Semana (<code>dias_semana</code>)</label>
+          <div class="dias-selector" id="plantillaDiasCheckboxes">
+            <label class="dia-chip"><input type="checkbox" value="Lunes" /> Lunes</label>
+            <label class="dia-chip"><input type="checkbox" value="Martes" /> Martes</label>
+            <label class="dia-chip"><input type="checkbox" value="Miércoles" /> Miércoles</label>
+            <label class="dia-chip"><input type="checkbox" value="Jueves" /> Jueves</label>
+            <label class="dia-chip"><input type="checkbox" value="Viernes" /> Viernes</label>
+            <label class="dia-chip"><input type="checkbox" value="Sábado" /> Sábado</label>
+            <label class="dia-chip"><input type="checkbox" value="Domingo" /> Domingo</label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="plantillaSincronizarAhora" checked />
+            <span>Sincronizar automáticamente con la <b>agenda diaria</b> de esta semana</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="cerrarModal('plantillaModal')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">💾 Guardar Rutina</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- LAYOUT PRINCIPAL -->
+  <div class="app-shell">
+    <!-- BARRA LATERAL / HEADER MÓVIL CON MENÚ DESPLEGABLE -->
+    <aside id="appSidebar" class="sidebar">
+      <div class="sidebar-top-bar">
+        <div class="brand">
+          <picture>
+            <source srcset="logo.webp" type="image/webp" />
+            <img src="logo.png" alt="Logo oficial Fabio Finanzas" class="brand-logo" />
+          </picture>
+          <div>
+            <h1>Fabio <span>Finanzas</span></h1>
+            <p>Finanzas &amp; Disciplina</p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          id="mobileMenuToggle"
+          class="mobile-menu-toggle"
+          aria-expanded="false"
+          aria-controls="mainNavMenu"
+          onclick="toggleMobileMenu()"
+        >
+          <span class="mobile-menu-current" id="mobileCurrentSectionLabel">📊 Dashboard &amp; Bolsillos</span>
+          <span class="mobile-menu-chevron" aria-hidden="true">▾</span>
+        </button>
+      </div>
+
+      <nav id="mainNavMenu" class="nav-menu">
+        <button type="button" class="nav-item active" data-view="dashboard" onclick="cambiarVista('dashboard')">
+          <span>📊</span> Dashboard &amp; Bolsillos
+        </button>
+        <button type="button" class="nav-item" data-view="movimientos" onclick="cambiarVista('movimientos')">
+          <span>💸</span> Movimientos &amp; Cuentas
+        </button>
+        <button type="button" class="nav-item" data-view="jornadas" onclick="cambiarVista('jornadas')">
+          <span>⛽</span> Jornadas &amp; Gasolina
+        </button>
+        <button type="button" class="nav-item" data-view="agenda" onclick="cambiarVista('agenda')">
+          <span>🗓️</span> Agenda Diaria
+        </button>
+        <button type="button" class="nav-item" data-view="semana" onclick="cambiarVista('semana')">
+          <span>📅</span> Planificación Semanal
+        </button>
+        <button type="button" class="nav-item" data-view="reportes" onclick="cambiarVista('reportes')">
+          <span>📄</span> Reportes &amp; PDF
+        </button>
+      </nav>
+    </aside>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main id="appMainContent" class="main-content">
+      <!-- TOPBAR LIMPIO: SOLO MOVIMIENTOS Y ARQUEO REAL -->
+      <header class="topbar">
+        <div class="topbar-title-group">
+          <h2 id="pageTitle">Dashboard Ejecutivo &amp; Bolsillos</h2>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-primary" onclick="abrirModalTransaccion()">
+            + Movimientos
+          </button>
+          <button type="button" class="btn btn-accent" onclick="abrirModalArqueo()">
+            🧮 Arqueo Real
+          </button>
+        </div>
+      </header>
+
+      <!-- BANNER DE ALERTA SOLO SI HAY ERROR REAL DE CONFIGURACIÓN -->
+      <div id="setupBanner" class="setup-banner hidden">
+        <div id="setupBannerText">
+          <strong>⚠️ Error de configuración:</strong> Revisa las credenciales en tu archivo <code>config.js</code> y recarga la página.
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="recargarTodo()">🔄 Reintentar</button>
+      </div>
+
+      <!-- ==================== VISTA 1: DASHBOARD ==================== -->
+      <section id="view-dashboard" class="view-section active">
+        <!-- FILTRO DE PERÍODO -->
+        <div class="toolbar-card dashboard-toolbar">
+          <div class="period-tabs" id="dashboardPeriodTabs">
+            <button type="button" class="tab-btn active" data-period="diario" onclick="seleccionarPeriodoDashboard('diario')">Hoy (Diario)</button>
+            <button type="button" class="tab-btn" data-period="semanal" onclick="seleccionarPeriodoDashboard('semanal')">Semana (Mar–Sáb)</button>
+            <button type="button" class="tab-btn" data-period="mensual" onclick="seleccionarPeriodoDashboard('mensual')">Mes Operativo</button>
+            <button type="button" class="tab-btn" data-period="historico" onclick="seleccionarPeriodoDashboard('historico')">Histórico Total</button>
+          </div>
+          <div class="quick-actions-grid">
+            <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalTraslado()">🔄 Traslado Interno</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="retirarSaldoUber()">💸 Retirar Saldo Uber</button>
+          </div>
+        </div>
+
+        <!-- TARJETAS DE CUENTAS Y DINERO DISPONIBLE REAL -->
+        <div class="grid-4 kpi-uniform-grid">
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">💵 Efectivo</span>
+              <span class="badge badge-green">Cuenta</span>
+            </div>
+            <div class="kpi-value" id="kpiSaldoEfectivo">$0</div>
+            <div class="kpi-sub">Saldo real tras gastos</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">📱 Digital (Nequi / Banco)</span>
+              <span class="badge badge-blue">Cuenta</span>
+            </div>
+            <div class="kpi-value" id="kpiSaldoDigital">$0</div>
+            <div class="kpi-sub">Saldo real en cuentas</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">🛵 Saldo Uber App</span>
+              <span class="badge badge-purple">Retenido</span>
+            </div>
+            <div class="kpi-value" id="kpiSaldoUber">$0</div>
+            <div class="kpi-sub">Liberación los lunes</div>
+          </div>
+
+          <div class="kpi-card highlight-card">
+            <div class="kpi-top">
+              <span class="kpi-label">🏦 Consolidado Actual</span>
+              <span class="badge badge-dark">Global</span>
+            </div>
+            <div class="kpi-value" id="kpiConsolidado">$0</div>
+            <div class="kpi-sub" id="kpiLibreRealSub">Disponible real tras fijos (Mes): $0</div>
+          </div>
+        </div>
+
+        <!-- MÉTRICAS DEL PERÍODO SELECCIONADO -->
+        <div class="grid-4 kpi-uniform-grid">
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">🟢 Ingresos (<span class="lbl-periodo">Hoy</span>)</span>
+            </div>
+            <div class="kpi-value text-green" id="kpiIngresosPeriodo">$0</div>
+            <div class="kpi-sub" id="kpiMetaPeriodoSub">Meta: $115,000</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">🔴 Gastos (<span class="lbl-periodo">Hoy</span>)</span>
+            </div>
+            <div class="kpi-value text-red" id="kpiGastosPeriodo">$0</div>
+            <div class="kpi-sub" id="kpiHormigaSub">Gastos hormiga mes: $0</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">🛣️ Kilómetros &amp; Cobro/km</span>
+            </div>
+            <div class="kpi-value" id="kpiKmPeriodo">0 km</div>
+            <div class="kpi-sub" id="kpiIngresoPorKmSub">Ingreso/km: $0.00 | CPK Gas: $0.00</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">✨ Ganancia Libre (<span class="lbl-periodo">Hoy</span>)</span>
+            </div>
+            <div class="kpi-value" id="kpiGananciaLibrePeriodo">$0</div>
+            <div class="kpi-sub" id="kpiCompromisoPeriodoSub">Ingresos − Gastos − Fijos: $0</div>
+          </div>
+        </div>
+
+        <!-- RECUADRO EXCLUSIVO DE TRABAJO + AGENDA DE HOY -->
+        <div class="grid-2">
+          <div class="panel-card trabajo-card">
+            <div class="panel-header">
+              <div>
+                <h3>🛵 Panel de Trabajo &amp; Bolsillos (<span id="tituloBolsillosPeriodo">Hoy</span>)</h3>
+                <p class="subtitle">Cálculo operativo Martes a Sábado (Factores 115% Mar–Vie, 40% Sáb)</p>
+              </div>
+              <span class="badge badge-amber" id="badgeDiasOperativos">0 días operativos</span>
+            </div>
+
+            <div class="meta-progress-wrapper">
+              <div class="progress-header">
+                <span id="metaProgressLabel">Progreso de Meta de Ingresos</span>
+                <strong id="metaProgressPct">0%</strong>
+              </div>
+              <div class="progress-bar progress-bar-lg">
+                <div class="progress-fill" id="metaProgressFill" style="width: 0%"></div>
+              </div>
+              <small class="hint" id="metaProgressAlert">Calculando...</small>
+            </div>
+
+            <div class="bolsillos-list">
+              <div class="bolsillo-item">
+                <div class="bolsillo-info">
+                  <span class="bolsillo-icon">🏍️</span>
+                  <div>
+                    <strong>Bolsillo Cuota Moto</strong>
+                    <small>Base diaria: $23,000 ($460,000/mes)</small>
+                  </div>
+                </div>
+                <div class="bolsillo-amount" id="bolsilloMotoVal">$0</div>
+              </div>
+
+              <div class="bolsillo-item">
+                <div class="bolsillo-info">
+                  <span class="bolsillo-icon">📱</span>
+                  <div>
+                    <strong>Bolsillo Teléfono</strong>
+                    <small>Base diaria: $3,250 ($65,000/mes)</small>
+                  </div>
+                </div>
+                <div class="bolsillo-amount" id="bolsilloTelVal">$0</div>
+              </div>
+
+              <div class="bolsillo-item">
+                <div class="bolsillo-info">
+                  <span class="bolsillo-icon">💰</span>
+                  <div>
+                    <strong>Bolsillo Ahorro</strong>
+                    <small>Base diaria: $20,000 ($400,000/mes)</small>
+                  </div>
+                </div>
+                <div class="bolsillo-amount" id="bolsilloAhorroVal">$0</div>
+              </div>
+
+              <div class="bolsillo-total-row">
+                <span>🔒 Total Comprometido en Fijos</span>
+                <strong id="bolsilloTotalVal">$0</strong>
+              </div>
+              <div class="bolsillo-free-row">
+                <span id="dineroLibreRealLabel">✨ Sueldo / Ganancia Libre (Hoy)</span>
+                <strong id="dineroLibreRealCard">$0</strong>
+              </div>
+              <div class="temporal-row">
+                <span>💼 Dinero Disponible Real (Consolidado − Fijos Mes)</span>
+                <strong id="dineroDisponibleRealCard">$0</strong>
+              </div>
+            </div>
+
+            <div class="trabajo-divider"></div>
+            <div id="dashJornadaCard" class="jornada-banner trabajo-jornada-banner">
+              <div>
+                <strong id="dashJornadaStatus">Sin jornada iniciada hoy</strong>
+                <p id="dashJornadaDetalle" class="subtitle">Inicia tu jornada registrando el kilometraje inicial.</p>
+              </div>
+              <div class="trabajo-jornada-btns">
+                <button type="button" class="btn btn-primary btn-sm" id="btnDashJornadaAction" onclick="abrirModalJornadaRapida()">▶ Iniciar Jornada</button>
+              </div>
+            </div>
+
+            <div id="dashCarreraRapidaBox" class="carrera-rapida-box hidden">
+              <div class="carrera-rapida-header">
+                <h4>⚡ Registrar Carrera Uber</h4>
+                <span class="badge badge-purple" id="badgeUberPassInfo">Uber Pass auto: $9,900</span>
+              </div>
+              <form id="formCarreraRapida" class="carrera-rapida-form">
+                <div class="carrera-inputs-grid">
+                  <div class="form-group">
+                    <label for="crTotal">Total cobrado ($)</label>
+                    <input type="number" id="crTotal" min="0" step="any" placeholder="Ej: 12000" required oninput="actualizarPreviewCarreraRapida()" />
+                  </div>
+                  <div class="form-group">
+                    <label for="crEfectivo">Efectivo ($)</label>
+                    <input type="number" id="crEfectivo" min="0" step="any" value="0" required oninput="actualizarPreviewCarreraRapida()" />
+                  </div>
+                  <div class="form-group">
+                    <label for="crDigital">Digital ($)</label>
+                    <input type="number" id="crDigital" min="0" step="any" value="0" required oninput="actualizarPreviewCarreraRapida()" />
+                  </div>
+                </div>
+                <div id="crRetenidoPreview" class="retenido-preview retenido-neutral">
+                  Retenido en App Uber: <strong>$0</strong>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">➕ Agregar Carrera</button>
+              </form>
+              <div id="dashCarrerasHoyMini" class="carreras-hoy-mini"></div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h3>🗓️ Agenda de Hoy</h3>
+                <p class="subtitle" id="dashMotivacionText">Disciplina y enfoque diario</p>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="cambiarVista('agenda')">Ver Agenda Completa →</button>
+            </div>
+
+            <div class="meta-progress-wrapper">
+              <div class="progress-header">
+                <span id="dashAgendaProgresoText">Progreso de hoy: 0 de 0 tareas</span>
+                <strong id="dashAgendaProgresoPct">0%</strong>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill bg-green" id="dashAgendaProgresoFill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div id="dashTareasList" class="compact-task-list">
+              <p class="empty-text">Cargando tareas del día...</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel-card">
+            <div class="panel-header">
+              <h3>🔴 Desglose de Gastos por Categoría (<span class="lbl-periodo">Hoy</span>)</h3>
+            </div>
+            <div id="dashGastosCategoriaList" class="category-bars-list">
+              <p class="empty-text">Sin gastos registrados en este período.</p>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <h3 id="tituloDesgloseTemporal">📋 Rendimiento Operativo Detallado</h3>
+            </div>
+            <div id="dashDesgloseTemporalList" class="temporal-list">
+              <p class="empty-text">Selecciona semana o mes para ver el desglose día a día / semana a semana.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VISTA 2: MOVIMIENTOS & CUENTAS ==================== -->
+      <section id="view-movimientos" class="view-section">
+        <div class="toolbar-card section-toolbar">
+          <div class="filters-row">
+            <select id="filtroTxPeriodo" onchange="renderizarTablaTransacciones()">
+              <option value="todos">Todos los períodos</option>
+              <option value="hoy" selected>Hoy</option>
+              <option value="semana">Semana Operativa Actual</option>
+              <option value="mes">Mes Actual</option>
+            </select>
+            <select id="filtroTxTipo" onchange="renderizarTablaTransacciones()">
+              <option value="TODOS">Todos los tipos</option>
+              <option value="INGRESO">🟢 Solo Ingresos</option>
+              <option value="GASTO">🔴 Solo Gastos</option>
+              <option value="OPERATIVOS">⚡ Solo Operativos (Sin ajustes)</option>
+              <option value="AJUSTES">🧮 Solo Ajustes / Traslados</option>
+            </select>
+            <select id="filtroTxCuenta" onchange="renderizarTablaTransacciones()">
+              <option value="TODAS">Todas las cuentas</option>
+            </select>
+            <select id="filtroTxCategoria" onchange="renderizarTablaTransacciones()">
+              <option value="TODAS">Todas las categorías</option>
+            </select>
+            <input type="text" id="filtroTxBuscar" placeholder="Buscar por descripción..." oninput="renderizarTablaTransacciones()" />
+          </div>
+          <div class="quick-actions-inline">
+            <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalTraslado()">🔄 Traslado Interno</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalTransaccion()">+ Nuevo Movimiento</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h3>Historial de Transacciones (Editable)</h3>
+              <p class="subtitle">Los traslados internos, retiros y ajustes de arqueo se muestran etiquetados y se excluyen de ingresos/gastos operativos.</p>
+            </div>
+            <span class="badge badge-dark" id="contadorTxBadge">0 registros</span>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Fecha y Hora</th>
+                  <th>Tipo</th>
+                  <th>Categoría</th>
+                  <th>Descripción</th>
+                  <th>Cuenta</th>
+                  <th>Jornada</th>
+                  <th class="text-right">Monto</th>
+                  <th class="text-center">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tablaTransaccionesBody">
+                <tr><td colspan="9" class="text-center">Cargando transacciones...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VISTA 3: JORNADAS & GASOLINA ==================== -->
+      <section id="view-jornadas" class="view-section">
+        <div class="toolbar-card uber-pass-config-card">
+          <div>
+            <h3>🎫 Configuración del Uber Pass Automático</h3>
+            <p class="subtitle">Se descuenta automáticamente del <b>Saldo Uber App</b> una sola vez al registrar la primera carrera del día.</p>
+          </div>
+          <form id="formConfigUberPass" class="uber-pass-config-form">
+            <div class="uber-pass-input-wrap">
+              <label for="inputValorUberPass">Valor ($ COP):</label>
+              <input type="number" id="inputValorUberPass" min="0" step="100" value="9900" required />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">💾 Guardar Valor</button>
+          </form>
+        </div>
+
+        <div class="grid-3 kpi-uniform-grid">
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">⛽ Gasto Gasolina (Mes)</span></div>
+            <div class="kpi-value" id="gasGastoMes">$0</div>
+            <div class="kpi-sub" id="gasVecesMes">0 tanqueadas este mes</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">🔥 Última Tanqueada Válida</span></div>
+            <div class="kpi-value" id="gasCpkUltima">$0.00 / km</div>
+            <div class="kpi-sub" id="gasDetalleUltima">Sin datos suficientes</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top"><span class="kpi-label">🌟 Promedio Histórico CPK</span></div>
+            <div class="kpi-value" id="gasCpkHistorico">$0.00 / km</div>
+            <div class="kpi-sub">Filtro seguridad: ≤ 420 km y ≥ $35/km</div>
+          </div>
+        </div>
+
+        <!-- LISTA DESPLEGABLE (ACORDEÓN) DE JORNADAS Y SUS CARRERAS (SIN BOTÓN REDUNDANTE + AGREGAR CARRERA) -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h3>🛵 Registro de Jornadas y Carreras Uber</h3>
+              <p class="subtitle">Haz clic en cualquier jornada para desplegar su lista de carreras, agregar, editar o eliminar.</p>
+            </div>
+            <div class="quick-actions-inline">
+              <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalJornada()">+ Nueva Jornada</button>
+            </div>
+          </div>
+          <div id="listaJornadasConCarreras" class="jornadas-cards-container">
+            <p class="empty-text">Cargando jornadas...</p>
+          </div>
+        </div>
+
+        <!-- HISTORIAL DE TANQUEADAS (SEPARADO DE LAS JORNADAS) -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h3>⛽ Historial de Tanqueadas (Independiente de Jornadas)</h3>
+              <p class="subtitle">Control de odómetro y costo por kilómetro (Suzuki GN 125). No modifica los km de las jornadas.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalTanqueada()">+ Tanqueada</button>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Fecha y Hora</th>
+                  <th class="text-right">Odómetro</th>
+                  <th class="text-right">Distancia</th>
+                  <th class="text-right">Monto</th>
+                  <th class="text-right">CPK ($/km)</th>
+                  <th class="text-center">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tablaTanqueadasBody">
+                <tr><td colspan="6" class="text-center">Cargando tanqueadas...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VISTA 4: AGENDA DIARIA ==================== -->
+      <section id="view-agenda" class="view-section">
+        <div class="toolbar-card section-toolbar">
+          <div class="filters-row agenda-controls-row">
+            <button type="button" class="btn btn-outline btn-sm" id="btnAgendaHoy" onclick="seleccionarFechaAgenda('hoy')">Hoy</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnAgendaManana" onclick="seleccionarFechaAgenda('manana')">Mañana</button>
+            <input type="date" id="agendaFechaPicker" onchange="cargarAgendaFechaSeleccionada()" />
+            <button type="button" class="btn btn-secondary btn-sm" onclick="sincronizarAgendaConPlantillaActual()">🔄 Sincronizar Plantilla</button>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalTareaDiaria()">+ Agregar Tarea</button>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h3 id="agendaTituloFecha">🗓️ Agenda Diaria</h3>
+              <p class="subtitle" id="agendaFraseMotivacion">Disciplina y constancia</p>
+            </div>
+            <div class="agenda-progress-pill">
+              <span id="agendaProgresoTexto">0/0 (0%)</span>
+            </div>
+          </div>
+
+          <div class="meta-progress-wrapper">
+            <div class="progress-bar">
+              <div class="progress-fill bg-green" id="agendaProgresoBarra" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div id="agendaRetroalimentacionBox" class="retro-box hidden"></div>
+
+          <div id="listaTareasDiarias" class="agenda-items-container">
+            <p class="empty-text">Cargando agenda...</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VISTA 5: PLANIFICACIÓN SEMANAL ==================== -->
+      <section id="view-semana" class="view-section">
+        <div class="toolbar-card section-toolbar">
+          <div>
+            <h3>📅 Planificación Semanal Recurrente (Lunes a Domingo)</h3>
+            <p class="subtitle">Edita tu plantilla permanente (<code>agenda_plantilla</code>). Los cambios se sincronizan con tu agenda diaria.</p>
+          </div>
+          <div class="quick-actions-inline">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="sincronizarTodaLaSemana()">🔄 Sincronizar Semana</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalPlantilla()">+ Nueva Rutina</button>
+          </div>
+        </div>
+
+        <div class="week-grid" id="weekGridContainer"></div>
+      </section>
+
+      <!-- ==================== VISTA 6: REPORTES & PDF ==================== -->
+      <section id="view-reportes" class="view-section">
+        <div class="grid-3">
+          <div class="panel-card report-card">
+            <h3>📊 Reporte Financiero por Período</h3>
+            <p class="subtitle">Genera el PDF detallado con ingresos, gastos generales, gastos hormiga, métricas de km y bolsillos fijos.</p>
+            <div class="form-group">
+              <label for="repPeriodoSelect">Seleccionar Período</label>
+              <select id="repPeriodoSelect">
+                <option value="diario">Hoy (Diario)</option>
+                <option value="semanal">Semana Operativa Actual (Mar–Sáb)</option>
+                <option value="mensual">Mes Operativo Actual</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary w-100" onclick="descargarPdfPeriodo()">📥 Descargar Reporte PDF</button>
+          </div>
+
+          <div class="panel-card report-card">
+            <h3>🏦 Estado de Cuentas y Movimientos</h3>
+            <p class="subtitle">Exporta el estado actual de Efectivo, Digital y Saldo Uber junto con el detalle transaccional del mes.</p>
+            <div class="spacer-sm"></div>
+            <button type="button" class="btn btn-primary w-100" onclick="descargarPdfCuentas()">📥 Descargar PDF Cuentas</button>
+          </div>
+
+          <div class="panel-card report-card">
+            <h3>🐜 Gastos Hormiga &amp; 🛵 Cobro por Km</h3>
+            <p class="subtitle">Audita las fugas de dinero en antojos/fritos/mecato del mes o el historial completo de rendimiento por kilómetro.</p>
+            <div class="btn-stack">
+              <button type="button" class="btn btn-outline w-100" onclick="descargarPdfHormiga()">📥 PDF Gastos Hormiga (Mes)</button>
+              <button type="button" class="btn btn-outline w-100" onclick="descargarPdfKm()">📥 PDF Rendimiento Km (Jornadas)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- TOAST NOTIFICATIONS -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
